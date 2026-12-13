@@ -1,0 +1,52 @@
+name: Yahoo Finance Paper Trading & 60-Day Backtest (All 221 F&O)
+
+on:
+  schedule:
+    # Runs every 5 minutes during NSE market hours (09:25 to 15:20 IST = 03:55 to 09:50 UTC), Monday to Friday
+    - cron: '55 3 * * 1-5'
+    - cron: '*/5 4-8 * * 1-5'
+    - cron: '0-50/5 9 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      run_mode:
+        description: 'Execution Mode: live (paper trade scan), backtest60d (60-day historical simulation), or test (Telegram check)'
+        required: true
+        default: 'backtest60d'
+        type: choice
+        options:
+          - 'backtest60d'
+          - 'live'
+          - 'test'
+
+permissions:
+  contents: write
+
+jobs:
+  paper-trade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Paper Trading / 60-Day Backtest Engine
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          RUN_MODE: ${{ github.event.inputs.run_mode || 'live' }}
+        run: python paper_trader.py
+
+      - name: Commit Paper State & Daily Excel Reports
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add paper_state.json reports/
+          git diff --staged --quiet || git commit -m "chore: update paper trades and Excel P&L report [skip ci]"
+          git push
